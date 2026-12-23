@@ -531,7 +531,7 @@ describe('release workflow policies', () => {
 
 describe('release workflow shell scripts', () => {
   const scriptDirectory = resolve(repositoryRoot, '.github/scripts/release');
-  const executableScripts = ['verify-run.sh', 'verify-candidate.sh', 'verify-attestation.sh', 'finalize-release.sh', 'compare-published.sh'];
+  const executableScripts = ['resolve-evidence.sh', 'verify-run.sh', 'verify-candidate.sh', 'verify-attestation.sh', 'finalize-release.sh', 'compare-published.sh'];
   const allScripts = [...executableScripts, 'candidate-lib.sh'];
   const scriptCalls = [
     [releaseSource, 'publish', 'Verify the candidate workflow run', 'verify-run.sh', ''],
