@@ -1,3 +1,12 @@
+## [1.1.1](https://github.com/GreenTech-Solutions/nestro/compare/v1.1.0...v1.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **registry:** read publish times from the registry over HTTPS ([906a1d2](https://github.com/GreenTech-Solutions/nestro/commit/906a1d26ec47591a15483cd7bae44e27e62c13e8))
+* **registry:** read the array npm 12 prints for package metadata ([330d9ef](https://github.com/GreenTech-Solutions/nestro/commit/330d9efafafa81cae88f47cf548acc6cb75c4aa0))
+* **registry:** request the abbreviated document after a timeout ([ce7eb90](https://github.com/GreenTech-Solutions/nestro/commit/ce7eb90727bceffccacf658fa77a5e757a4c985f))
+
 ## [1.1.0](https://github.com/GreenTech-Solutions/nestro/compare/v1.0.3...v1.1.0) (2026-11-13)
 
 
