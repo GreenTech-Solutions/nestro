@@ -1,9 +1,15 @@
 import { checkCliMetadataRequest, runCliMetadata } from './metadata/cliAdapter';
 import { parsePackument } from './metadata/packument';
-import type { MetadataAdapter, MetadataRequest, PackageMetadataOutcome } from './metadataRegistry';
+import type { MetadataAdapter, MetadataRequest, PackageMetadata, PackageMetadataOutcome } from './metadataRegistry';
+import type { MetadataSchemaResult } from './metadataRunner';
 import { PACKAGE_MANAGERS } from '../shared';
 
 const nativePackageManagers = ['npm', 'pnpm'] as const;
+
+/** Reads a package document, which npm 12 wraps in a one-element array. */
+function parseNativeMetadata(json: unknown): MetadataSchemaResult<PackageMetadata> {
+  return parsePackument(Array.isArray(json) && json.length === 1 ? json[0] : json);
+}
 
 /** Runs the package manager's own metadata command in the package root. */
 export async function fetchPackageMetadataFromNativeCli(
@@ -20,7 +26,7 @@ export async function fetchPackageMetadataFromNativeCli(
     packageManager,
     PACKAGE_MANAGERS[packageManager].dialect.metadata,
     packageRoot,
-    parsePackument,
+    parseNativeMetadata,
   );
 }
 

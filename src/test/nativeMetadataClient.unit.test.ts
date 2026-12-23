@@ -47,6 +47,32 @@ describe('native metadata client', () => {
     );
   });
 
+  it('reads the one-element array npm 12 prints', async () => {
+    runBoundedProcessMock.mockResolvedValueOnce({
+      kind: 'exit',
+      stdout: JSON.stringify([{
+        'dist-tags': { latest: '2.0.0' },
+        versions: ['1.0.0', '2.0.0'],
+        time: { '2.0.0': '2024-01-01T00:00:00.000Z' },
+      }]),
+      stderr: '',
+      exitCode: 0,
+    });
+
+    await expect(fetchPackageMetadataFromNativeCli({
+      packageName: 'react',
+      packageFilePath: '/workspace/package.json',
+      packageManager: 'npm',
+    })).resolves.toEqual({
+      kind: 'success',
+      result: {
+        distTags: { latest: '2.0.0' },
+        publishTimes: { kind: 'provided', byVersion: { '2.0.0': '2024-01-01T00:00:00.000Z' } },
+        versions: ['2.0.0', '1.0.0'],
+      },
+    });
+  });
+
   it.each([
     ['npm', '--registry=https://evil.test'],
     ['pnpm', '--userconfig=/tmp/evil.npmrc'],
@@ -100,6 +126,8 @@ describe('native metadata client', () => {
 
   it.each([
     ['missing fields', '{}', { kind: 'unrecognized' }],
+    ['an empty array', '[]', { kind: 'unrecognized' }],
+    ['a two-document array', '[{"dist-tags":{},"versions":[]},{"dist-tags":{},"versions":[]}]', { kind: 'unrecognized' }],
     ['malformed JSON', '{', { kind: 'malformed', reason: 'json' }],
   ] as const)('maps %s output to an incomplete result', async (_label, stdout, expected) => {
     runBoundedProcessMock.mockResolvedValueOnce({ kind: 'exit', stdout, stderr: '', exitCode: 0 });
