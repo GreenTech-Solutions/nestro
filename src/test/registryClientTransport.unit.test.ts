@@ -93,7 +93,7 @@ describe('fetchPackageMetadataFromRegistry()', () => {
       kind: 'success',
     });
     expect(vi.mocked(https.get).mock.calls[1][1]).toMatchObject({
-      headers: { Accept: 'application/vnd.npm.install-v1+json' },
+      headers: { Accept: 'application/json', 'Accept-Encoding': 'gzip' },
     });
     expect(vi.mocked(https.get).mock.calls[1][1]).not.toMatchObject({
       headers: { Authorization: 'Bearer private-token' },

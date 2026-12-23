@@ -1,5 +1,6 @@
 import type { BoundedMetadataOutcome, MetadataOutcome } from './metadataRunner';
-import type { PackageMetadataOutcome } from './metadataRegistry';
+import { ABBREVIATED_REGISTRY_RESPONSE_MAX_BYTES, REGISTRY_RESPONSE_MAX_BYTES } from '../config';
+import type { PackageMetadata, PackageMetadataOutcome } from './metadataRegistry';
 import { parsePackument } from './metadata/packument';
 import { getAuthorizationHeader } from './registry/auth';
 import { resolveRegistryConfiguration } from './registry/configResolution';
@@ -12,7 +13,8 @@ import { compareRawVersions, isPreReleaseVersion } from './versionUtils';
 import { stripVersionDecorations } from '../shared';
 import type { PackageManager } from '../shared';
 
-const REGISTRY_ACCEPT_HEADER = 'application/vnd.npm.install-v1+json';
+const FULL_PACKUMENT_ACCEPT = 'application/json';
+const ABBREVIATED_PACKUMENT_ACCEPT = 'application/vnd.npm.install-v1+json';
 
 export async function fetchPackageMetadataFromRegistry(
   packageName: string,
@@ -51,14 +53,47 @@ export async function fetchPackageMetadataFromRegistry(
     );
   }
 
-  const headers = buildRequestHeaders(url, configuration);
-  return markPrivateRegistryOutcome(withoutTransportMessage(await requestRegistryPayload(
+  return markPrivateRegistryOutcome(withoutTransportMessage(await requestPackument(
+    url,
+    packageName,
+    configuration,
+    signal,
+  )), configuration.registryConfigured);
+}
+
+async function requestPackument(
+  url: string,
+  packageName: string,
+  configuration: RegistryConfiguration,
+  signal?: AbortSignal,
+): Promise<BoundedMetadataOutcome<PackageMetadata>> {
+  const fullOutcome = await requestRegistryPayload(
     url,
     parsePackument,
     packageName,
-    { headers, ca: configuration.ca, rejectUnauthorized: configuration.rejectUnauthorized },
+    {
+      headers: buildRequestHeaders(url, configuration, FULL_PACKUMENT_ACCEPT),
+      ca: configuration.ca,
+      rejectUnauthorized: configuration.rejectUnauthorized,
+      maxBufferBytes: REGISTRY_RESPONSE_MAX_BYTES,
+    },
     signal,
-  )), configuration.registryConfigured);
+  );
+  if (fullOutcome.kind !== 'overflow') {
+    return fullOutcome;
+  }
+  return requestRegistryPayload(
+    url,
+    parsePackument,
+    packageName,
+    {
+      headers: buildRequestHeaders(url, configuration, ABBREVIATED_PACKUMENT_ACCEPT),
+      ca: configuration.ca,
+      rejectUnauthorized: configuration.rejectUnauthorized,
+      maxBufferBytes: ABBREVIATED_REGISTRY_RESPONSE_MAX_BYTES,
+    },
+    signal,
+  );
 }
 
 function configurationFailureOutcome(
@@ -79,16 +114,18 @@ function configurationFailureOutcome(
   );
 }
 
-function buildRequestHeaders(url: string, configuration: RegistryConfiguration): Record<string, string> {
+function buildRequestHeaders(url: string, configuration: RegistryConfiguration, accept: string): Record<string, string> {
   const authorization = getAuthorizationHeader(url, {
     config: configuration.values,
     authToken: configuration.authToken,
     authIdent: configuration.authIdent,
     authRegistryUrl: configuration.authRegistryUrl,
   });
-  return authorization === undefined
-    ? { Accept: REGISTRY_ACCEPT_HEADER }
-    : { Accept: REGISTRY_ACCEPT_HEADER, Authorization: authorization };
+  return {
+    Accept: accept,
+    'Accept-Encoding': 'gzip',
+    ...(authorization === undefined ? {} : { Authorization: authorization }),
+  };
 }
 
 export async function resolvePackageRegistryUrl(

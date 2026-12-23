@@ -1,4 +1,4 @@
-import { MAX_REGISTRY_REDIRECTS } from '../../config';
+import { MAX_REGISTRY_REDIRECTS, METADATA_REQUEST_TIMEOUT_MS } from '../../config';
 import { runBoundedMetadataRequest } from '../metadataRunner';
 import type { BoundedMetadataOutcome, MetadataSchemaResult } from '../metadataRunner';
 
@@ -6,6 +6,7 @@ export interface RegistryRequestOptions {
   headers: Readonly<Record<string, string>>;
   ca: string | undefined;
   rejectUnauthorized: boolean | undefined;
+  maxBufferBytes: number;
 }
 
 /** Requests a registry document over HTTPS, following redirects and dropping credentials when one leaves the origin. */
@@ -26,8 +27,9 @@ export async function requestRegistryPayload<T>(
       headers,
       ca: options.ca,
       rejectUnauthorized: options.rejectUnauthorized,
-      timeoutErrorMessage: `npm registry request timed out after 15000ms for ${packageName}`,
-      overflowErrorMessage: `npm registry response exceeded 5242880 bytes for ${packageName}`,
+      maxBufferBytes: options.maxBufferBytes,
+      timeoutErrorMessage: `npm registry request timed out after ${METADATA_REQUEST_TIMEOUT_MS}ms for ${packageName}`,
+      overflowErrorMessage: `npm registry response exceeded ${options.maxBufferBytes} bytes for ${packageName}`,
     });
     const location = getRedirectLocation(outcome);
     if (location === undefined) {

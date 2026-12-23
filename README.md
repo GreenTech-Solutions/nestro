@@ -178,7 +178,8 @@ installs every root at once.
 | Bun | `packageManager` field, else nearest `bun.lock` / `bun.lockb` | `bun install` / `bun add <pkg>@<version> [--dev]` / `bun remove` | `bun audit --json` | No native metadata command; version lookups always use the HTTPS metadata path | |
 
 For npm, pnpm, and Yarn the native command is the first tier: when it fails or is unavailable,
-metadata falls back to the same bounded HTTPS path Bun uses.
+metadata falls back to the same bounded HTTPS path Bun uses. The HTTPS path also provides publish
+times; for packages whose full registry document exceeds 20 MiB, publish times may be unavailable.
 
 Package-manager detection walks up ancestor directories from a package's own directory to its
 owning workspace folder; the nearest directory with a recognized signal wins, and the

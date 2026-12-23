@@ -8,18 +8,10 @@ import type {
   MetadataUnrecognized,
 } from './metadataRunner';
 
-/** Classifies a fully received response: truncation, HTTP status, JSON syntax, then schema. */
-export function classifyCompletedResponse<T>(
+/** The outcome of a non-2xx status, or `undefined` for a successful one. */
+export function classifyHttpStatus(
   response: IncomingMessage | undefined,
-  receivedBytes: number,
-  body: Buffer,
-  parse: (payload: unknown) => MetadataSchemaResult<T>,
-): BoundedMetadataOutcome<T> {
-  const expectedBytes = getContentLength(response);
-  if (expectedBytes !== undefined && expectedBytes !== receivedBytes) {
-    return { kind: 'truncated' };
-  }
-
+): BoundedMetadataOutcome<never> | undefined {
   if (response?.statusCode !== undefined && (response.statusCode < 200 || response.statusCode >= 300)) {
     const location = response.headers?.location;
     return {
@@ -31,7 +23,26 @@ export function classifyCompletedResponse<T>(
         : {}),
     };
   }
+  return undefined;
+}
 
+/** Ends a request on truncation or a non-2xx status; `undefined` means the body is worth reading. */
+export function classifyResponseHead(
+  response: IncomingMessage | undefined,
+  receivedBytes: number,
+): BoundedMetadataOutcome<never> | undefined {
+  const expectedBytes = getContentLength(response);
+  if (expectedBytes !== undefined && expectedBytes !== receivedBytes) {
+    return { kind: 'truncated' };
+  }
+  return classifyHttpStatus(response);
+}
+
+/** Parses a decoded body: JSON syntax, then schema. */
+export function classifyResponseBody<T>(
+  body: Buffer,
+  parse: (payload: unknown) => MetadataSchemaResult<T>,
+): BoundedMetadataOutcome<T> {
   let payload: unknown;
   try {
     payload = JSON.parse(body.toString('utf8')) as unknown;
