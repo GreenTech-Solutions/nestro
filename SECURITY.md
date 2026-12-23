@@ -93,9 +93,10 @@ Nestro only runs the four package-manager CLIs a project can already declare —
   each one confirmed `https:` with no embedded credentials before being followed and confirmed
   same-origin before an `Authorization` header survives it. A full package document is requested
   with gzip so release-age checks can read publish times. Its response is capped at 20 MiB both on
-  the network and after decompression; if it exceeds that limit, one abbreviated document request
-  without publish times is allowed up to 40 MiB, also before and after decompression. Each package
-  can therefore use up to two requests, not counting redirects. Requests always use `https.get`; a
+  the network and after decompression; if it exceeds that limit or does not arrive within 15 seconds,
+  one abbreviated document request without publish times is allowed up to 40 MiB, also before and
+  after decompression. Each of the two requests has its own 15-second timeout. Each package can
+  therefore use up to two requests, not counting redirects. Requests always use `https.get`; a
   registry configured with `http://` is rejected outright rather than downgraded, and Nestro never
   issues a plain HTTP request. `strict-ssl=false` and a custom `ca`/`cafile` from the same
   configuration are honored, so the user's own npm configuration can weaken certificate validation

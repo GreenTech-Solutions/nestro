@@ -79,7 +79,7 @@ async function requestPackument(
     },
     signal,
   );
-  if (fullOutcome.kind !== 'overflow') {
+  if (fullOutcome.kind !== 'overflow' && fullOutcome.kind !== 'timeout') {
     return fullOutcome;
   }
   return requestRegistryPayload(

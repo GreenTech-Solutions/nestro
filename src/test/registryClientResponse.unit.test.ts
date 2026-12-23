@@ -100,20 +100,78 @@ describe('fetchPackageMetadataFromRegistry()', () => {
   });
 
   it('sets a registry request timeout with package context', async () => {
-    const request = createMockRequest();
-    vi.mocked(https.get).mockImplementationOnce(() => {
-      process.nextTick(() => request.emit('timeout'));
-      return toClientRequest(request);
-    });
+    const requests = [createMockRequest(), createMockRequest()];
+    for (const request of requests) {
+      vi.mocked(https.get).mockImplementationOnce(() => {
+        process.nextTick(() => request.emit('timeout'));
+        return toClientRequest(request);
+      });
+    }
 
     await expect(fetchPackageMetadataFromRegistry('react')).resolves.toEqual({
       kind: 'timeout',
       timeoutMs: 15000,
     });
-    expect(request.setTimeout).toHaveBeenCalledWith(15000);
-    expect(request.destroy).toHaveBeenCalledWith(expect.objectContaining({
-      message: 'npm registry request timed out after 15000ms for react',
-    }));
+    expect(https.get).toHaveBeenCalledTimes(2);
+    for (const request of requests) {
+      expect(request.setTimeout).toHaveBeenCalledWith(15000);
+      expect(request.destroy).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'npm registry request timed out after 15000ms for react',
+      }));
+    }
+  });
+
+  it('retries a full-packument timeout with the abbreviated request', async () => {
+    mockNpmrcFiles({
+      '/workspace/.npmrc': [
+        'registry=https://private.example.com/npm/',
+        '//private.example.com/npm/:_authToken=private-token',
+      ].join('\n'),
+    });
+    const firstRequest = createMockRequest();
+    vi.mocked(https.get).mockImplementationOnce(() => {
+      process.nextTick(() => firstRequest.emit('timeout'));
+      return toClientRequest(firstRequest);
+    });
+    mockRegistryResponse(JSON.stringify({ 'dist-tags': {}, versions: { '1.0.0': {} } }));
+
+    await expect(fetchPackageMetadataFromRegistry('react', '/workspace/package.json')).resolves.toMatchObject({
+      kind: 'success',
+      result: { publishTimes: { kind: 'not-provided' } },
+    });
+    const calls = vi.mocked(https.get).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0][1]).toMatchObject({ headers: { Accept: 'application/json', Authorization: 'Bearer private-token' } });
+    expect(calls[1][1]).toMatchObject({ headers: { Accept: 'application/vnd.npm.install-v1+json', Authorization: 'Bearer private-token' } });
+  });
+
+  it('does not retry when the signal aborts the full request', async () => {
+    const controller = new AbortController();
+    const request = createMockRequest();
+    vi.mocked(https.get).mockImplementationOnce(() => {
+      process.nextTick(() => controller.abort());
+      return toClientRequest(request);
+    });
+
+    await expect(fetchPackageMetadataFromRegistry('react', undefined, controller.signal)).resolves.toEqual({ kind: 'aborted' });
+    expect(https.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry after the abbreviated request is aborted', async () => {
+    const controller = new AbortController();
+    const firstRequest = createMockRequest();
+    vi.mocked(https.get).mockImplementationOnce(() => {
+      process.nextTick(() => firstRequest.emit('timeout'));
+      return toClientRequest(firstRequest);
+    });
+    const secondRequest = createMockRequest();
+    vi.mocked(https.get).mockImplementationOnce(() => {
+      process.nextTick(() => controller.abort());
+      return toClientRequest(secondRequest);
+    });
+
+    await expect(fetchPackageMetadataFromRegistry('react', undefined, controller.signal)).resolves.toEqual({ kind: 'aborted' });
+    expect(https.get).toHaveBeenCalledTimes(2);
   });
 
   it('returns a response transport outcome when the response stream errors', async () => {
@@ -152,11 +210,10 @@ describe('fetchPackageMetadataFromRegistry()', () => {
       });
       return toClientRequest(request);
     });
+    mockRegistryResponse(JSON.stringify({ 'dist-tags': {}, versions: { '1.0.0': {} } }));
 
-    await expect(fetchPackageMetadataFromRegistry('react')).resolves.toEqual({
-      kind: 'timeout',
-      timeoutMs: 15000,
-    });
+    await expect(fetchPackageMetadataFromRegistry('react')).resolves.toMatchObject({ kind: 'success' });
+    expect(https.get).toHaveBeenCalledTimes(2);
   });
 
   it('retries an oversized full packument with the abbreviated request and keeps authorization', async () => {

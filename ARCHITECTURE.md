@@ -548,10 +548,11 @@ reads `.yarnrc.yml` including per-scope `npmScopes`; Bun reads `bunfig.toml` thr
 follows at most `MAX_REGISTRY_REDIRECTS` redirects, requires HTTPS without embedded credentials,
 and drops `Authorization` when a redirect changes origin. Each request uses
 `runBoundedMetadataRequest()` (`metadataRunner.ts`) with a 15 s timeout and a 20 MiB full-document
-cap before and after decompression. If the full document overflows, it requests the abbreviated
-document, capped at 40 MiB, so versions remain available without publish times. Gzip decoding is
-bounded by `metadataDecoding.ts`; `metadataResponse.ts` classifies response status and content
-length, then parses decoded JSON and maps schema results.
+cap before and after decompression. If the full document overflows or times out, it requests the
+abbreviated document, capped at 40 MiB, so versions remain available without publish times. Each
+request has its own 15 s timeout. Gzip decoding is bounded by `metadataDecoding.ts`;
+`metadataResponse.ts` classifies response status and content length, then parses decoded JSON and
+maps schema results.
 
 ### Release-age cooldown and prerelease policy
 

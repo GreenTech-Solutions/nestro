@@ -179,7 +179,8 @@ installs every root at once.
 
 For npm, pnpm, and Yarn the native command is the first tier: when it fails or is unavailable,
 metadata falls back to the same bounded HTTPS path Bun uses. The HTTPS path also provides publish
-times; for packages whose full registry document exceeds 20 MiB, publish times may be unavailable.
+times; publish times may be unavailable when a package document exceeds 20 MiB or the full document
+does not arrive within 15 seconds.
 
 Package-manager detection walks up ancestor directories from a package's own directory to its
 owning workspace folder; the nearest directory with a recognized signal wins, and the
