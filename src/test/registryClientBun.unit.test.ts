@@ -375,19 +375,31 @@ describe('fetchPackageMetadataFromRegistry()', () => {
       process.nextTick(() => request.emit('timeout'));
       return toClientRequest(request);
     });
+    const fallbackRequest = createMockRequest();
+    vi.mocked(https.get).mockImplementationOnce(() => {
+      process.nextTick(() => fallbackRequest.emit('timeout'));
+      return toClientRequest(fallbackRequest);
+    });
 
     await expect(fetchPackageMetadataFromRegistry('react', '/workspace/package.json', undefined, 'bun')).resolves.toEqual({
       kind: 'timeout',
       timeoutMs: 15000,
       privateRegistry: true,
     });
+    expect(vi.mocked(https.get).mock.calls).toHaveLength(2);
+    for (const timedOutRequest of [request, fallbackRequest]) {
+      expect(timedOutRequest.setTimeout).toHaveBeenCalledWith(15000);
+      expect(timedOutRequest.destroy).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'npm registry request timed out after 15000ms for react',
+      }));
+    }
 
     mockRegistryResponse('', 302, 'https://public.example.com/npm/react');
     mockRegistryResponse(JSON.stringify({ 'dist-tags': {}, versions: { '1.0.0': {} } }));
     await expect(fetchPackageMetadataFromRegistry('react', '/workspace/package.json', undefined, 'bun')).resolves.toMatchObject({
       kind: 'success',
     });
-    expect(vi.mocked(https.get).mock.calls[2][1]).not.toMatchObject({
+    expect(vi.mocked(https.get).mock.calls[3][1]).not.toMatchObject({
       headers: { Authorization: 'Bearer private-token' },
     });
   });

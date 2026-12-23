@@ -532,7 +532,7 @@ stops the chain rather than falling through to a different registry.
    the resolved family returns `unrecognized` without spawning a process.
 2. **`config-aware-https`** — `fetchPackageMetadataFromRegistry()`
    (`src/utils/registryClient.ts`) resolves registry URL, auth, TLS and proxy settings from
-   nested configuration sources (below) and issues one bounded HTTPS request. When no
+   nested configuration sources (below) and requests the full package document with gzip. When no
    configuration overrides the URL, it uses `https://registry.npmjs.org/`. This is the terminal
    tier; an unsupported or unstable response from a configured registry never falls through to
    another registry (section 10).
@@ -547,9 +547,12 @@ reads `.yarnrc.yml` including per-scope `npmScopes`; Bun reads `bunfig.toml` thr
 `registry/bunConfiguration.ts` and `bunConfig.ts`. `requestRegistryPayload()` (`src/utils/registry/httpClient.ts`)
 follows at most `MAX_REGISTRY_REDIRECTS` redirects, requires HTTPS without embedded credentials,
 and drops `Authorization` when a redirect changes origin. Each request uses
-`runBoundedMetadataRequest()` (`metadataRunner.ts`) with a 15 s timeout and 5 MiB response cap;
-`metadataResponse.ts` classifies completed responses by HTTP status and content length, parses
-JSON, and maps schema results.
+`runBoundedMetadataRequest()` (`metadataRunner.ts`) with a 15 s timeout and a 20 MiB full-document
+cap before and after decompression. If the full document overflows or times out, it requests the
+abbreviated document, capped at 40 MiB, so versions remain available without publish times. Each
+request has its own 15 s timeout. Gzip decoding is bounded by `metadataDecoding.ts`;
+`metadataResponse.ts` classifies response status and content length, then parses decoded JSON and
+maps schema results.
 
 ### Release-age cooldown and prerelease policy
 

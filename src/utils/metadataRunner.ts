@@ -1,7 +1,8 @@
 import * as https from 'node:https';
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import { METADATA_REQUEST_TIMEOUT_MS, METADATA_RESPONSE_MAX_BYTES } from '../config';
-import { classifyCompletedResponse, createTransportError } from './metadataResponse';
+import { classifyHttpStatus, classifyResponseBody, classifyResponseHead, createTransportError } from './metadataResponse';
+import { decodeMetadataBody } from './metadataDecoding';
 
 export { mapSchemaResult } from './metadataResponse';
 
@@ -132,6 +133,7 @@ class MetadataRequestRun<T> {
   private request: ClientRequest | undefined;
   private response: IncomingMessage | undefined;
   private settled = false;
+  private bodyComplete = false;
   private timeoutTimer: NodeJS.Timeout | undefined;
   private receivedBytes = 0;
   private readonly chunks: Buffer[] = [];
@@ -187,6 +189,7 @@ class MetadataRequestRun<T> {
     this.response?.removeListener('data', this.onData);
     this.response?.removeListener('end', this.onEnd);
     this.response?.removeListener('aborted', this.onResponseAborted);
+    this.chunks.length = 0;
     this.resolve(outcome);
   }
 
@@ -218,7 +221,8 @@ class MetadataRequestRun<T> {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     this.receivedBytes += buffer.length;
     if (this.receivedBytes > this.maxBufferBytes) {
-      this.settle({ kind: 'overflow', maxBufferBytes: this.maxBufferBytes });
+      const statusOutcome = classifyHttpStatus(this.response);
+      this.settle(statusOutcome ?? { kind: 'overflow', maxBufferBytes: this.maxBufferBytes });
       this.destroyRequest(new Error(this.options.overflowErrorMessage ?? `metadata response exceeded ${this.maxBufferBytes} bytes`));
       return;
     }
@@ -227,14 +231,23 @@ class MetadataRequestRun<T> {
   };
 
   private readonly onResponseAborted = (): void => {
+    if (this.bodyComplete) {
+      return;
+    }
     this.settle({ kind: 'truncated' });
   };
 
   private readonly onResponseError = (error: unknown): void => {
+    if (this.bodyComplete) {
+      return;
+    }
     this.settle(createTransportError('response', error));
   };
 
   private readonly onRequestError = (error: unknown): void => {
+    if (this.bodyComplete) {
+      return;
+    }
     this.settle(createTransportError('request', error));
   };
 
@@ -243,6 +256,35 @@ class MetadataRequestRun<T> {
       return;
     }
 
-    this.settle(classifyCompletedResponse(this.response, this.receivedBytes, Buffer.concat(this.chunks), this.options.parse));
+    const body = Buffer.concat(this.chunks);
+    this.chunks.length = 0;
+    const headOutcome = classifyResponseHead(this.response, this.receivedBytes);
+    if (headOutcome !== undefined) {
+      this.settle(headOutcome);
+      return;
+    }
+
+    this.bodyComplete = true;
+    void this.classifyBody(body);
+  };
+
+  private async classifyBody(body: Buffer): Promise<void> {
+    const decoded = await decodeMetadataBody(
+      this.response?.headers?.['content-encoding'],
+      body,
+      this.maxBufferBytes,
+    );
+    if (this.settled) {
+      return;
+    }
+    if (decoded.kind === 'overflow') {
+      this.settle({ kind: 'overflow', maxBufferBytes: this.maxBufferBytes });
+      return;
+    }
+    if (decoded.kind === 'malformed') {
+      this.settle({ kind: 'malformed', reason: 'json' });
+      return;
+    }
+    this.settle(classifyResponseBody(decoded.body, this.options.parse));
   };
 }

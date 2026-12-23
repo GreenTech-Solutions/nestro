@@ -89,13 +89,18 @@ Nestro only runs the four package-manager CLIs a project can already declare —
   or `bunfig.toml`, so in those projects an update check follows the npm configuration and, when
   none of it sets a registry, the public npm registry. An update check covers every discovered
   `package.json`, so every dependency name in the workspace is sent to the resolved registry.
-- Every HTTPS metadata request Nestro issues itself goes through one bounded requester: a
-  15-second timeout, a 5 MiB response cap, and at most 3 redirects, each one confirmed `https:`
-  with no embedded credentials before being followed and confirmed same-origin before an
-  `Authorization` header survives it. Requests always use `https.get`; a registry configured with
-  `http://` is rejected outright rather than downgraded, and Nestro never issues a plain HTTP
-  request. `strict-ssl=false` and a custom `ca`/`cafile` from the same configuration are honored,
-  so the user's own npm configuration can weaken certificate validation for this path.
+- Every HTTPS metadata request Nestro issues itself has a 15-second timeout and at most 3 redirects,
+  each one confirmed `https:` with no embedded credentials before being followed and confirmed
+  same-origin before an `Authorization` header survives it. A full package document is requested
+  with gzip so release-age checks can read publish times. Its response is capped at 20 MiB both on
+  the network and after decompression; if it exceeds that limit or does not arrive within 15 seconds,
+  one abbreviated document request without publish times is allowed up to 40 MiB, also before and
+  after decompression. Each of the two requests has its own 15-second timeout. Each package can
+  therefore use up to two requests, not counting redirects. Requests always use `https.get`; a
+  registry configured with `http://` is rejected outright rather than downgraded, and Nestro never
+  issues a plain HTTP request. `strict-ssl=false` and a custom `ca`/`cafile` from the same
+  configuration are honored, so the user's own npm configuration can weaken certificate validation
+  for this path.
 - Credentials read from those configuration files (npm/pnpm `_authToken` / `_auth` /
   username+password, Yarn `npmAuthToken` / `npmAuthIdent`, Bun registry tokens including ones
   embedded in a registry URL) are attached to a request only when that request's origin and path

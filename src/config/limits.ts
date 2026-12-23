@@ -5,8 +5,12 @@ const MIB = 1024 * KIB;
 
 /** Time limit for one registry metadata request, native or HTTPS. */
 export const METADATA_REQUEST_TIMEOUT_MS = 15_000;
-/** Largest registry metadata response accepted. */
+/** Largest package-manager metadata output accepted. */
 export const METADATA_RESPONSE_MAX_BYTES = 5 * MIB;
+/** Largest full HTTPS registry document accepted, after decompression. */
+export const REGISTRY_RESPONSE_MAX_BYTES = 20 * MIB;
+/** Largest abbreviated HTTPS registry document accepted, after decompression; requested only when the full one is too large or times out. */
+export const ABBREVIATED_REGISTRY_RESPONSE_MAX_BYTES = 40 * MIB;
 /** Redirects followed by the config-aware HTTPS registry adapter. */
 export const MAX_REGISTRY_REDIRECTS = 3;
 
