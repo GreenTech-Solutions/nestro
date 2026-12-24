@@ -60,11 +60,17 @@ jobs:
           node-version-file: .nvmrc
       - name: Install frozen dependencies
         run: pnpm install --frozen-lockfile
+      - name: Resolve the exact verified evidence
+        id: evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release/resolve-evidence.sh
       - name: Download the exact verified evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          artifact-ids: ${{ steps.evidence.outputs.artifact-id }}
           github-token: ${{ github.token }}
-          name: verify-evidence-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
           path: dist/ci
           run-id: ${{ github.event.workflow_run.id }}
       - name: Build the candidate manifest

@@ -12,11 +12,18 @@ const CANDIDATE_STEPS: readonly StepContract[] = [
   ASSERT_CHECKOUT_STEP,
   ...toolchainSteps(),
   {
+    name: 'Resolve the exact verified evidence',
+    id: 'evidence',
+    shell: 'bash',
+    env: { GH_TOKEN: GITHUB_TOKEN_EXPRESSION },
+    run: 'bash .github/scripts/release/resolve-evidence.sh',
+  },
+  {
     name: 'Download the exact verified evidence',
     uses: 'actions/download-artifact',
     with: {
+      'artifact-ids': '${{ steps.evidence.outputs.artifact-id }}',
       'github-token': GITHUB_TOKEN_EXPRESSION,
-      name: `${RELEASE_CONTRACT.artifactPrefixes.verifyEvidence}\${{ github.event.workflow_run.id }}-\${{ github.event.workflow_run.run_attempt }}`,
       path: 'dist/ci',
       'run-id': '${{ github.event.workflow_run.id }}',
     },
